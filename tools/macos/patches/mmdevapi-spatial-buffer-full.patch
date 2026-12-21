@@ -1,0 +1,112 @@
+mmdevapi: a spatial audio update that finds the device buffer full is dropped, not failed.
+
+Wine's ISpatialAudioObjectRenderStream asks the device for one period in every
+BeginUpdatingAudioObjects, over a device buffer of three periods (30 ms). A
+title that catches up after a stall with several updates back to back fills
+that buffer, GetBuffer answers AUDCLNT_E_BUFFER_TOO_LARGE and the update fails.
+Windows never fails an update for that. The title treats the failure as a lost
+stream: it stops it, activates a new one and keeps its static objects, which
+hold the old stream, its IAudioClient and its timer thread alive. Twenty minutes
+of play left 455 timer threads, each asking the wineserver to set an event 100
+times a second (the wineserver at 55 % of a core), and every restart dropped the
+audio in the buffer: the sound stuttered.
+
+With the patch the device buffer is ten periods (100 ms), and an update that
+still finds it full hands the title its object buffers as usual and drops that
+one period instead of failing.
+
+The title also calls Reset on the running stream when it finds itself out of
+step (4 of 58 restarts in the same trace). Wine answered E_NOTIMPL, with the
+same result. Reset now drops what is queued (around a stop if the stream is
+running) and succeeds.
+
+Like Wine, this patch is under the LGPL 2.1 or later.
+Applied by tools/macos/build-crossover-wine.sh.
+
+diff --git a/dlls/mmdevapi/spatialaudio.c b/dlls/mmdevapi/spatialaudio.c
+--- a/dlls/mmdevapi/spatialaudio.c
++++ b/dlls/mmdevapi/spatialaudio.c
+@@ -108,6 +108,7 @@
+     IAudioRenderClient *render;
+ 
+     UINT32 period_frames, update_frames;
++    BOOL discard_update;
+     WAVEFORMATEXTENSIBLE stream_fmtex;
+ 
+     float *buf;
+@@ -311,7 +312,7 @@
+     TRACE("(%p) new ref %lu\n", This, ref);
+     if(!ref){
+         IAudioClient_Stop(This->client);
+-        if(This->update_frames != ~0 && This->update_frames > 0)
++        if(This->update_frames != ~0 && This->update_frames > 0 && !This->discard_update)
+             IAudioRenderClient_ReleaseBuffer(This->render, This->update_frames, 0);
+         IAudioRenderClient_Release(This->render);
+         IAudioClient_Release(This->client);
+@@ -379,8 +380,29 @@
+ static HRESULT WINAPI SAORS_Reset(ISpatialAudioObjectRenderStream *iface)
+ {
+     SpatialAudioStreamImpl *This = impl_from_ISpatialAudioObjectRenderStream(iface);
+-    FIXME("(%p)->()\n", This);
+-    return E_NOTIMPL;
++    HRESULT hr;
++
++    TRACE("(%p)->()\n", This);
++
++    /* A client that finds itself out of step with the device resets the
++     * stream and goes on; failing here makes it give the stream up. Drop
++     * what is queued, around a stop if the stream is running. */
++    EnterCriticalSection(&This->lock);
++    if(This->update_frames != ~0){
++        LeaveCriticalSection(&This->lock);
++        return SPTLAUDCLNT_E_OUT_OF_ORDER;
++    }
++    hr = IAudioClient_Reset(This->client);
++    if(hr == AUDCLNT_E_NOT_STOPPED){
++        IAudioClient_Stop(This->client);
++        hr = IAudioClient_Reset(This->client);
++        IAudioClient_Start(This->client);
++    }
++    LeaveCriticalSection(&This->lock);
++    if(FAILED(hr))
++        WARN("IAudioClient::Reset failed: %08lx\n", hr);
++
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI SAORS_BeginUpdatingAudioObjects(ISpatialAudioObjectRenderStream *iface,
+@@ -404,7 +426,15 @@
+ 
+     if(This->update_frames > 0){
+         hr = IAudioRenderClient_GetBuffer(This->render, This->update_frames, (BYTE **)&This->buf);
+-        if(FAILED(hr)){
++        This->discard_update = FALSE;
++        if(hr == AUDCLNT_E_BUFFER_TOO_LARGE){
++            /* The client is ahead of the device (it caught up after a stall).
++             * Windows never fails an update for that: take this period from
++             * the client and drop it, so the stream stays alive. */
++            WARN("device buffer full, dropping one period\n");
++            This->discard_update = TRUE;
++            This->buf = NULL;
++        }else if(FAILED(hr)){
+             WARN("GetBuffer failed: %08lx\n", hr);
+             This->update_frames = ~0;
+             LeaveCriticalSection(&This->lock);
+@@ -459,7 +489,7 @@
+         return SPTLAUDCLNT_E_OUT_OF_ORDER;
+     }
+ 
+-    if(This->update_frames > 0){
++    if(This->update_frames > 0 && !This->discard_update){
+         LIST_FOR_EACH_ENTRY(object, &This->objects, SpatialAudioObjectImpl, entry){
+             if(object->type != AudioObjectType_Dynamic)
+                 mix_static_object(This, object);
+@@ -741,7 +771,7 @@
+ 
+     hr = IAudioClient_Initialize(stream->client, AUDCLNT_SHAREMODE_SHARED,
+             AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_NOPERSIST | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+-            period, 0, &stream->stream_fmtex.Format, NULL);
++            period * 10, 0, &stream->stream_fmtex.Format, NULL);
+     if(FAILED(hr)){
+         WARN("Initialize failed: %08lx\n", hr);
+         IAudioClient_Release(stream->client);

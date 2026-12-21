@@ -1,0 +1,34 @@
+# Switches for a base M5 (4 performance and 6 efficiency cores, 24 GB), as
+# measured on one in December 2026. The launcher's defaults were measured on
+# an M5 Pro, which has more performance cores to spare for the audio threads.
+#
+# Use it with WINMAC_SET=m5 tools/macos/repro-native.sh ... A variable
+# already set in the environment wins over its line here. One NAME=value a
+# line; lines starting with # are skipped.
+
+# The title's audio mixer was starved of CPU time and the sound stuttered.
+# The mixer and its helpers get a raised (the mixer a real-time) priority,
+# and Opus decoding and the reverb's convolution leave the mixer's thread.
+# With them the mixer holds its 187.5 polls a second and nothing is dropped.
+WINMAC_AUDIO_PRIORITY=1
+WINMAC_APU_ASYNC=1
+WINMAC_DSP_ASYNC=1
+# Shadow typed views that no heap slot shows any more are left out of the
+# refresh before each submission (crates/winmac-gpu/src/descriptor/metal.rs,
+# shadow_idle_on). Without it the frame's CPU side grew from 21 to 57 ms
+# over 25 minutes of play.
+WINMAC_METAL_SHADOW_IDLE=1
+# Wine's MSync: waits and wake-ups between threads without a trip through
+# the Wine server (28 % of a core down to under 1 % in play). No frame rate
+# gained by itself, but on a fanless Mac held to about 7 W every core not
+# wasted is heat not made. Tried for one short session only: take the line
+# out if the game hangs or will not start.
+WINEMSYNC=1
+# The layer's worker pool makes a thread a core, ten here, and each spins
+# for a while after every small job before it sleeps: with four fast cores
+# they crowd the title's threads. Four workers.
+RAYON_NUM_THREADS=4
+# Slots of constant buffer views and plain placed buffer views (about 40,000
+# of the 50,000 a frame) are made from their records alone. A verify run
+# found no slot that differed; heap syncs fell from 11-16 to 8-9 ms a frame.
+WINMAC_METAL_FAST_BUFFERS=1
