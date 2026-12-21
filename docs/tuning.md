@@ -116,6 +116,7 @@ The pressure throttle reads which seat the player is in, for the one supported b
 | Mac | What to do |
 |---|---|
 | 16 GB | `WINMAC_SET=16gb` (reads `tools/macos/sets/16gb.txt`: textures given up earlier, shader containers kept on disk). Use 1280x720 and the performance upscaler mode |
+| Four performance cores or fewer (a base M5) | Nothing to set: the launchers turn on the audio switches (`WINMAC_AUDIO_PRIORITY`, `WINMAC_APU_ASYNC`, `WINMAC_DSP_ASYNC`), MSync (`WINEMSYNC`), the fast buffer slots (`WINMAC_METAL_FAST_BUFFERS`) and, on these Macs only, a worker pool of four (`RAYON_NUM_THREADS`). `0` in front of a launcher turns one off. A fanless Mac slows as it warms: expect the frame rate to settle lower after five to ten minutes |
 | 24 GB | Nothing; the launcher sets a Metal budget of 45 % of memory and logs memory every 5 s |
 | 32 GB | Nothing; as 24 GB |
 | 48 GB and more | Nothing. If runs slow down partway, see [SLOW-RUNS.md](SLOW-RUNS.md) for the wire limit |

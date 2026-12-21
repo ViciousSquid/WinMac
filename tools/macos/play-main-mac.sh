@@ -210,9 +210,18 @@ if [ "${WINMAC_GPU:-}" = metal ]; then
   d WINMAC_METAL_PLACED_CACHE 1
   d WINMAC_METAL_AMORTIZE_VIEW_PRUNE 1
   d WINMAC_METAL_CLEAN_VERIFY 1
+  # Slots of constant buffer views and plain placed buffer views are made from their records alone (a verify run found
+  # no slot that differed; heap syncs 11-16 -> 2-9 ms a frame on a base M5). 0 turns it off; verify compares.
+  d WINMAC_METAL_FAST_BUFFERS 1
+  # Shadow typed views no heap slot shows are left out of the refresh. 0 turns it off.
+  d WINMAC_METAL_SHADOW_IDLE 1
+  # The audio mixer and its helpers at a raised priority, Opus decoding and the reverb's convolution off the mixer's
+  # thread: on a Mac with four performance cores the mixer was starved and the sound stuttered without them (an M5 Pro
+  # measured 1 to 2 fps slower with them). 0 turns each off.
+  d WINMAC_AUDIO_PRIORITY 1
+  d WINMAC_APU_ASYNC 1;             d WINMAC_DSP_ASYNC 1
   # Left off: WINMAC_METAL_VIEWED_SCAN and WINMAC_METAL_LATE_ENTRIES (with the view cache together, coloured blocks over
-  # skin in one run); WINMAC_APU_ASYNC, WINMAC_DSP_ASYNC, WINMAC_DSP_RAMP, WINMAC_AUDIO_PRIORITY and
-  # WINMAC_PROCESS_PRIORITY (together 1 to 2 fps slower).
+  # skin in one run); WINMAC_DSP_RAMP and WINMAC_PROCESS_PRIORITY.
   # Left off: WINMAC_BCPACK_FAST (under Rosetta 1.2 to 1.3 times faster for 256 KiB of output or more, 8 to 10 % slower
   # for smaller BC7 and BC6H textures).
 fi
@@ -221,4 +230,10 @@ fi
 [ "$(sysctl -n hw.memsize 2>/dev/null || echo 0)" -lt 51539607552 ] ||
   [ "$(sysctl -n vm.global_user_wire_limit 2>/dev/null || echo 0)" -ge 68719476736 ] ||
   echo "play-main-mac.sh: runs may slow down partway; see docs/SLOW-RUNS.md \"Optional: the wire limit\" (needs sudo)" >&2
+# Wine's Mach-port synchronisation in place of round trips to the Wine server (the server fell from 28 % of a core to
+# about 1 %). WINEMSYNC=0 turns it off; a title that stops at start-up is the sign to try that.
+d WINEMSYNC 1
+# The layer's own worker pool at four threads on a Mac with four performance cores or fewer: one thread a core left
+# six of ten spinning idle beside the title's threads.
+[ "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 8)" -gt 4 ] || d RAYON_NUM_THREADS 4
 exec "$(dirname "$0")/winmac.sh" run --execute "$exe" "$@"

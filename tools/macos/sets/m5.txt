@@ -2,6 +2,9 @@
 # measured on one in December 2026. The launcher's defaults were measured on
 # an M5 Pro, which has more performance cores to spare for the audio threads.
 #
+# All of these are the launchers' defaults now (tools/macos/play-main-mac.sh), so
+# the set is no longer needed; it stays so that WINMAC_SET=m5 still works.
+#
 # Use it with WINMAC_SET=m5 tools/macos/repro-native.sh ... A variable
 # already set in the environment wins over its line here. One NAME=value a
 # line; lines starting with # are skipped.

@@ -81,6 +81,8 @@ To quit: the game's own menu, or close the window. If it hangs:
 | Quality levels | The game's own for every setting |
 | Frame-rate counter | On |
 | Controls | PC keyboard and mouse; click the window to capture the mouse, F8 or Option+Esc releases it; Force Touch trackpad pressure is throttle and brake while driving; game pads work |
+| Audio | The mixer at a raised priority, decoding off its thread (`WINMAC_AUDIO_PRIORITY`, `WINMAC_APU_ASYNC`, `WINMAC_DSP_ASYNC`; `0` turns each off) |
+| Wine | MSync on (`WINEMSYNC=0` turns it off; try that if the title stops at start-up) |
 | Memory | On Macs with 32 GB or less, Metal may hold 45 % of memory; use `WINMAC_SET=16gb` on a 16 GB Mac |
 
 ## Tuning
