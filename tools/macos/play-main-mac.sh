@@ -148,8 +148,10 @@ if [ "${WINMAC_GPU:-}" = metal ]; then
   d WINMAC_WATCH_SUBPAGES 1
   d WINMAC_METAL_TRACK_LEVELS 1
   # Eight recording threads for the title's render phases instead of five (turns the title's async compute off): about
-  # 1 fps more with the camera swinging, far fewer windows under 20 fps.
-  d WINMAC_SUBRENDER_WORKERS 8
+  # 1 fps more with the camera swinging, far fewer windows under 20 fps (an M5 Pro). On a Mac with four performance
+  # cores or fewer the title's own five stay, with its async compute: on a fanless base M5 the frame rate was level
+  # with eight and the worst frames a little shorter (90 against 96 to 107 ms in a typical 5 s window).
+  if [ "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 8)" -gt 4 ]; then d WINMAC_SUBRENDER_WORKERS 8; else d WINMAC_SUBRENDER_WORKERS 5; fi
   # A render target the title did not make for unordered access gets no shader write ahead of need, which lets an Apple
   # GPU compress it losslessly. 0 turns it off.
   d WINMAC_METAL_RT_COMPRESS 1
