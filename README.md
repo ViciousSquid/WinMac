@@ -57,34 +57,33 @@ Using an AI agent? Point it at [AGENTS.md](AGENTS.md): it has the setup, the run
 
 ---
 
-## Tune before you play
+# WinMac changes for a fanless M5 MacBook Air
 
-Everything below has a working default; change it only if your Mac or your taste differs. Full details: **[docs/tuning.md](docs/tuning.md)**.
+## Active on every start (in the launcher, pushed to GitHub)
 
-| What | How | Default |
+| Change | What it does | Measured effect |
 |---|---|---|
-| **Settings menu over the game** | **F10** (fn+F10 on a Mac keyboard), or a pad's **View + Menu** together | on (`WINMAC_SETTINGS_MENU=0` turns it off) |
-| **Ray-traced lighting** | Needs tracing replacement shaders, which WinMac does not ship (see [shaders/replace](shaders/replace/README.md)). Without them the launcher runs `RAYS=0`: the translated shaders with the stand-in lighting. With replacements in place rays come on by default and `RAYS=0` turns them off | off (no replacements shipped) |
-| **Global illumination** | `WINMAC_GI_QUALITY=low\|medium\|high\|ultra` (wins over the menu). With rays on, **low makes shadow edges flicker**: keep medium or higher | `settings.ini` (medium with rays) |
-| **Render size** | `WINMAC_UPSCALER_MODE=quality\|balanced\|performance\|ultra performance`, or F10 > Upscaler mode | `settings.ini` (balanced with rays) |
-| **Output resolution** | F10 > Resolution (takes effect at the next start), or `WINMAC_RESOLUTION=1920x1080` | 1280x720 (`repro-native.sh`), 1920x1080 (`play-logged.sh`) |
-| **Frame generation** | F10 > Frame generation (MetalFX, macOS 26 or newer), or `WINMAC_METALFX_FG=0` | on |
-| **Trackpad pressure** | On a Force Touch trackpad the click's pressure is an analog throttle and brake while driving. F10 > Controls, or `WINMAC_TRACKPAD_PRESSURE=0` | on, driving only |
-| **Mouse look** | Click the window to capture the mouse; **F8** or **Option+Esc** releases it. F10 > Mouse look speed | on |
-| **Frame-rate counter** | F10 > Frame-rate counter, or `WINMAC_METAL_FPS_OVERLAY=0` | on |
-| **16 GB Macs** | `WINMAC_SET=16gb` before the launcher | Macs with 32 GB or less get a Metal budget of 45 % of memory automatically |
+| Wine audio patch (`mmdevapi`) | Fixes a spatial-audio stream that leaked when its buffer filled | Audio stutter gone |
+| `WINMAC_AUDIO_PRIORITY`, `WINMAC_APU_ASYNC`, `WINMAC_DSP_ASYNC` | Audio mixer at raised priority; decoding and reverb moved off its thread | Mixer holds its rate, no dropped periods |
+| `WINEMSYNC=1` | Wine's thread synchronisation done in-process instead of through the Wine server | Wine server from about 28 % of a core to about 1 % |
+| `WINMAC_METAL_FAST_BUFFERS=1` | New code: buffer descriptor slots built directly from their records | Descriptor building from 11–16 ms to 2–9 ms a frame |
+| `WINMAC_METAL_SHADOW_IDLE=1` | New code: shadow copies that no slot shows aren't refreshed | Small; removes idle work |
 
-Examples:
+## Active only on Macs with four performance cores
 
-```bash
-# A smaller render size for more frames:
-WINMAC_UPSCALER_MODE=performance tools/macos/repro-native.sh "/path/to/<title executable>.exe"
+| Change | What it does | Measured effect |
+|---|---|---|
+| `RAYON_NUM_THREADS=4` | WinMac's own worker pool capped at four threads | Stopped six idle workers spinning |
+| `WINMAC_SUBRENDER_WORKERS=5` | The game's own five recording threads instead of the launcher's eight; its async compute stays on | Frame rate level; worst frames a little shorter; felt better in play |
 
-# A 16 GB Mac:
-WINMAC_SET=16gb tools/macos/repro-native.sh "/path/to/<title executable>.exe"
-```
+## Built but off unless set
 
-A `WINMAC_*` variable you set before a launcher wins over the launcher's default. Every F10 change is saved at once to `settings.ini` beside your saves and is read again at the next start.
+| Switch | What it does | Status |
+|---|---|---|
+| `WINMAC_AMBIENT_RESOLVE_SKIP=1` | Skips the screen-probe resolve, about 6 % of GPU time | Not yet tested on screen |
+| `WINMAC_METAL_FAST_BUFFERS=verify` | Checks the fast path against the old one | Found no differences |
+| `WINMAC_SYNC_PHASES=1` | Diagnostic: times the stages of descriptor building | Working |
+
 
 ---
 
@@ -106,6 +105,8 @@ A `WINMAC_*` variable you set before a launcher wins over the launcher's default
 | F10 | Settings menu |
 
 `WINMAC_KEYMAP=legacy` brings back the older keyboard layout. Xbox and PlayStation pads work through SDL in Wine: see [docs/macos.md](docs/macos.md).
+
+
 
 ---
 
