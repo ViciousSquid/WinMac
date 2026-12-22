@@ -116,7 +116,7 @@ The pressure throttle reads which seat the player is in, for the one supported b
 | Mac | What to do |
 |---|---|
 | 16 GB | `WINMAC_SET=16gb` (reads `tools/macos/sets/16gb.txt`: textures given up earlier, shader containers kept on disk). Use 1280x720 and the performance upscaler mode |
-| Four performance cores or fewer (a base M5) | Nothing to set: the launchers turn on the audio switches (`WINMAC_AUDIO_PRIORITY`, `WINMAC_APU_ASYNC`, `WINMAC_DSP_ASYNC`), MSync (`WINEMSYNC`), the fast buffer slots (`WINMAC_METAL_FAST_BUFFERS`) and, on these Macs only, a worker pool of four (`RAYON_NUM_THREADS`). `0` in front of a launcher turns one off. A `settings.ini` that does not exist yet is first written with the performance upscaler mode, grass and object detail at half distance and small objects culled from size 2 (`WINMAC_SETTINGS_SEED`; a file that exists is not changed, so set them in F10 on a Mac that has one). A fanless Mac slows as it warms: expect the frame rate to settle lower after five to ten minutes |
+| Four performance cores or fewer (a base M5) | Nothing to set: the launchers turn on the audio switches (`WINMAC_AUDIO_PRIORITY`, `WINMAC_APU_ASYNC`, `WINMAC_DSP_ASYNC`), MSync (`WINEMSYNC`), the fast buffer slots (`WINMAC_METAL_FAST_BUFFERS`) and, on these Macs only, a worker pool of four (`RAYON_NUM_THREADS`). `0` in front of a launcher turns one off. A `settings.ini` that does not exist yet is first written with the performance upscaler mode, grass and object detail at half distance and small objects culled from size 2 (`WINMAC_SETTINGS_SEED`; a file that exists is not changed, so set them in F10 on a Mac that has one). A fanless Mac slows as it warms: expect the frame rate to settle lower after five to ten minutes. What was measured on one, and what was tried and dropped: [macos.md](macos.md#a-fanless-mac-with-four-performance-cores-what-was-measured) |
 | 24 GB | Nothing; the launcher sets a Metal budget of 45 % of memory and logs memory every 5 s |
 | 32 GB | Nothing; as 24 GB |
 | 48 GB and more | Nothing. If runs slow down partway, see [SLOW-RUNS.md](SLOW-RUNS.md) for the wire limit |
@@ -193,6 +193,9 @@ A value the option does not take is reported in the log and ignored. Environment
 | A crash some seconds into the start after an update | The same: rebuild the bridge |
 | Skin or other surfaces in one flat colour, `BCPack requests fail` in the log | The BCPack tables did not load: unset `WINMAC_BCPACK_TABLES`, or check the file it names (section 6) |
 | Very slow first minutes | Shaders are being translated; watch the counter's `Shaders N left` |
+| `Shaders N left` starts near 2,000 on every start | Expected: Metal pipelines are made again at each start, from cached translations, and the count falls fast |
+| `Shaders 2 left` (or another small number) that never reaches 0 | Game Porting Toolkit 4.0 beta 4's shader converter; go back to beta 3 (`GPTK_DMG=<the beta 3 .dmg> ./setup.sh`) |
+| Sound stutters more the longer you play | A Wine built before the `mmdevapi` patch: run `./setup.sh` again |
 | Shadow edges flicker at night | GI quality is low; set it to medium |
 | Black window | `WINMAC_METAL_RETINA=0` |
 | Runs slow down after hours of play | App Nap or the wire limit: see [SLOW-RUNS.md](SLOW-RUNS.md) |

@@ -56,6 +56,10 @@ Use the D3DMetal of Game Porting Toolkit 4.0 beta 3 or newer, not the D3DMetal 3
 - D3DMetal 3.0 names the adapter `VirtualApple @ 2.50GHz` and refuses an empty pipeline library blob. WinMac asks for an empty library with a null pointer, so host pipelines are kept across runs on 3.0 too.
 - D3DMetal 3.0 returns zeros when a 24-bit depth texture (`R24G8_TYPELESS` or `D24_UNORM_S8_UINT`) is filled by a copy or copied out, while a clear reads back correctly in a shader. 32-bit depth works. 4.0 beta 3 does not have this problem, and `a_depth_texture_written_through_unordered_views_reads_as_depth` passes there. The test stays as it is on 3.0 so the failure remains visible.
 
+4.0 beta 3 is the measured one. With 4.0 beta 4, on a base M5, `libmetalirconverter.dylib` crashed (a segmentation fault in its LLVM `InstCombine` pass) on two of the title's screen-pass shaders, so the counter stayed at `Shaders 2 left`; the frame rate was no different (14 to 16 fps settled, as with beta 3). The shader cache's key does not include the converter, so a new toolkit only shows on shaders that are not cached yet. `setup.sh` takes the newest `.dmg` in `~/Downloads` unless `GPTK_DMG` names one.
+
+Beta 4's `CrossArchitecture.framework` is Rosetta under another name (it holds `rosetta_xtajit` and needs an Apple entitlement), not a way around Rosetta. An ARM64 Wine built from the CrossOver 26.3 source (`--enable-archs=aarch64,arm64ec`, Homebrew llvm, `x86_64_CC=clang`, no `winemac.drv`) compiles but does not start on macOS: with a 4 KiB page zero the loader is killed, and with the standard one it cannot map `0x7ffe0000` (`KUSER_SHARED_DATA`). The x86-64 Wine under Rosetta stays the only one that runs.
+
 The older GPTK cask (Wine 7.7 with the D3DMetal of GPTK 1.1) gives a working D3D12 device and passes the shader tests, but its Wine is too old for the rest of WinMac: the console memory tests (xmem and DirectStorage) and the display test fail on it, and it lacks `WSAConnectByNameA`. A stock Wine 11 passes those, but D3DMetal crashes in `libsystem_pthread` on it, because D3DMetal needs Apple's or CrossOver's patched Wine. CrossOver's Wine built from source, with D3DMetal copied in, is the combination that works.
 
 ### Tests under Wine
@@ -157,6 +161,10 @@ With the patch, a failed address asks `mach_vm_region` for the mapping in the wa
 CrossOver's `winecoreaudio.drv` opens each playback stream on the output device that was the default when the stream started (`kAudioUnitSubType_HALOutput` pinned to that `AudioDeviceID`). Plugging in or taking out EarPods, connecting AirPods, or picking another output in Control Center then leaves the title playing to the old device, or to none, until it is restarted. With the patch a playback stream opened on the default device uses `kAudioUnitSubType_DefaultOutput`, which CoreAudio moves to the new default device and resamples on its own; the stream's latency, stream and volume queries ask the unit which device it is on now. A stream opened on a device that is not the default stays on that device. `WINMAC_AUDIO_FOLLOW_DEFAULT=0` gives the pinned behaviour back.
 
 The title's sound reaches macOS's screen recorder (`screencapture -v -A` and ScreenCaptureKit, in a whole-display capture and in a capture of the title's app alone) when **Include System Audio** is ticked in the Options menu of Cmd+Shift+5. ScreenCaptureKit lists the title as an app named `wine` with no bundle identifier, so a recorder that offers apps to pick by bundle identifier (OBS's per-application audio, for one) may not offer it: record the whole display's audio there instead.
+
+### `mmdevapi-spatial-buffer-full.patch`: a full spatial-audio buffer is not a failure
+
+Wine's `ISpatialAudioObjectRenderStream` asks the device for one period in every update, over a device buffer of three periods (30 ms). A title that catches up after a stall with several updates back to back fills it, and Wine failed the update, which Windows never does. The title takes that for a lost stream: it starts a new one and keeps the old one's timer thread alive. Twenty minutes of play on a base M5 left 455 such threads, the wineserver at 55 % of a core, and sound that stuttered at every restart. With the patch the device buffer is ten periods, an update that still finds it full drops that one period, and `Reset` on a running stream succeeds. The stutter went with it.
 
 ### Rebuilding after a patch changes
 
@@ -398,6 +406,56 @@ Per frame it adds two small dispatches after `CS_CacheScreenSpaceRadiance` (2,30
 
 To find what the estimate costs on the GPU in a scene, `WINMAC_AMBIENT_PROBE=<n>` leaves its passes out in turn, each step for `n` frame lines: nothing, the gather, the creases' shade, the reflections' hold, the keeping, the raising, every pass. The estimate's line ends with the step the frame line above it was measured with (`probe (WINMAC_AMBIENT_PROBE) step 1 of 7: these frames were recorded without the gather ...`), so one run gives the frame line's GPU time with and without each part. The picture changes with the steps. Each pass is also named among its list's pipelines (`[ambient estimate: gather]` and so on), so a `slow host submission` or `slow host list` line says when a slow list holds one. In a diagnostics build with `WINMAC_GPU_TIMING=1` and `WINMAC_D3D12_DRED=1`, a slow list also logs `slow list commands by kind`, since GPU timestamps read 0 under D3DMetal.
 
+## A fanless Mac with four performance cores: what was measured
+
+All of this is from one machine: a MacBook Air with a base M5 (four performance and six efficiency cores), 24 GB, no fan, native Metal backend, Series S profile, 1280x720 output, frame generation on. "fps" is the title's own frames; frame generation shows twice as many.
+
+### Heat sets the frame rate
+
+- The case sheds about 9 W once warm (`powermetrics` at Heavy thermal pressure: CPU 3.4 W, GPU 5.2 W). The settled frame rate is that power divided by the energy a frame takes, so only less work a frame raises it; more threads or higher priorities do not.
+- A cool start gives 24 to 28 fps; after five to ten minutes it settles at 14 to 17. One run by the minute: 23.6, 21.0, 18.9, 17.6, 15.7, 15.4, 13.9 fps, with the GPU's time a frame going from 35.5 to 42.6 ms and the heap syncs from 6.2 to 13.6 ms as the chip slowed.
+- Cooling the case (a hard surface, air under it, a lower screen brightness) is worth as much as any switch here.
+
+### What helped, and is now a launcher default
+
+| Change | Measured |
+| --- | --- |
+| The `mmdevapi` patch (above) and `WINMAC_AUDIO_PRIORITY`, `WINMAC_APU_ASYNC`, `WINMAC_DSP_ASYNC` | The stutter is gone; no dropped audio periods in any later run |
+| `WINEMSYNC=1` | The wineserver from about 28 % of a core to about 1 % |
+| `WINMAC_METAL_FAST_BUFFERS=1` | Heap syncs from 11 to 16 ms a frame down to 2 to 9 ms; about 35,000 slots a frame take the fast path; `verify` found no slot that differed |
+| `WINMAC_METAL_SHADOW_IDLE=1` | Small |
+| `RAYON_NUM_THREADS=4` (these Macs only) | One worker a core left six of ten spinning idle beside the title's threads |
+| `WINMAC_SUBRENDER_WORKERS=5` (these Macs only) | Against eight: the same mean frame rate, the median of the worst frame in a 5 s window 90 ms against 96 to 107, and the title's async compute stays on. It felt smoother in play. With async compute on, the log has one `method not implemented object="command queue" slot=0xb8` warning at start; nothing followed from it |
+| `WINMAC_SETTINGS_SEED` (these Macs only) | A first `settings.ini` with the performance upscaler mode, grass and object detail at half distance, small objects culled from size 2 |
+
+### Where the time goes
+
+- **CPU:** 616 to 660 % of a core in the world. Three 10 s `sample` runs found no spin loop: the running samples spread over thousands of translated addresses, the hottest under 2 %. The title's worker threads look runnable about 60 % of the time and get about 33 % (not explained; possibly the cores being rationed when hot).
+- **GPU, by program** (`WINMAC_METAL_GPU_TIMES=2` with `WINMAC_PROGRAM_NAMES=1`): the main tiled lighting (`CS_Gather_Classified_*`, 32 variants) is about 8 % and cannot be left out; the screen probes' resolve (`CS_ScreenProbes_TemporalResolve_*`) is about 6 % and is the only costly screen-probe program; the reflection probes (`CS_Primary_*`) are about 2 %.
+- **Render passes:** about 75 a frame, split by small `CS_BatchCull*` compute steps. The extra passes cost 8 to 180 µs each, under 1 ms a frame together, and cannot be merged safely. There is no hidden GPU waste there.
+- **Heap syncs** are what is left on the CPU side: with the fast path on, 22 to 44 ms of thread time a frame still goes to looking at stripes of slots (`WINMAC_SYNC_PHASES=1` gives the stages).
+
+### Tried and dropped
+
+| What | Why it went |
+| --- | --- |
+| Running the ocean, shadow, atlas and cloud compute groups every other frame | About 3 % of GPU time; the picture flickered and the water broke. Removed from the tree |
+| Leaving out the reflection probes | The water's reflections turned ugly |
+| Leaving out `CS_Gather_Classified_*` | It is the main lighting, not a feeder of the probes; not built |
+| Eight recording threads | See above; kept on Macs with more than four performance cores |
+| Game Porting Toolkit 4.0 beta 4, an ARM64 Wine | See "D3DMetal 4.0 beta 3 or newer" |
+
+### The `Shaders N left` counter on every start
+
+The counter counts host pipelines waiting to be made, not shaders being translated. Translations are kept on disk (about 400 MB) and are read back; Metal pipeline states are made again at every start, about 3,800 of them, some 2,000 queued at once from the list of pipelines the last runs needed early. So the counter starts near 2,000 on every launch and falls fast. After WinMac is rebuilt or the toolkit's files change, macOS seems to drop its own compiled copies too, and that start is slow like a first one (the cause is not confirmed). The bridge can keep an `MTLBinaryArchive` when `WINMAC_METAL_CACHE=<folder>` is set; no launcher sets it and it has not been tried on this Mac.
+
+### Not yet tested
+
+- `WINMAC_AMBIENT_RESOLVE_SKIP=1` (the 6 % above): it builds; whether water highlights and indoor light survive is not checked.
+- `WINMAC_METAL_CACHE` for the pipelines made at every start.
+- Six recording threads, to tell the thread count from async compute.
+- A `powermetrics` reading in the settled state with the current defaults.
+
 ## Switch reference
 
 Each switch is read from the environment when the title starts. "Default" is the built-in behaviour; `tools/macos/play-main-mac.sh` sets many of these differently, and each of its lines has a comment saying why. The launcher's value is noted where it differs. Switches covered in the sections above (`WINMAC_PATCH_MASKED`, `WINMAC_FAULT_TRACKING`, `WINMAC_ALIAS_BUFFERS`, the ambient switches and others) are not repeated here unless they need more than was said there. [tuning.md](tuning.md) covers the picture, input and memory settings most people change.
@@ -439,6 +497,9 @@ The launcher's other native Metal memory defaults (`WINMAC_MIPS_ON_CARD`, `WINMA
 | Switch | What it does |
 | --- | --- |
 | `WINMAC_AMBIENT_RESOLVE_SKIP=1` | Experimental, off unless set. With `WINMAC_AMBIENT=estimate` and `WINMAC_AMBIENT_LEFT` at 0 the estimate replaces the light image the screen probes' resolve writes, so the resolve (`CS_ScreenProbes_TemporalResolve_*`, about 6 % of GPU time on a base M5) is not dispatched and only the estimate's pass runs. Anything else the resolve writes is not made; not yet checked on screen. |
+| `WINMAC_METAL_FAST_BUFFERS=0`, `=verify` | Launcher: 1. Slots of constant buffer views and plain placed buffer views are made from their records alone. `0` goes back to the general path; `verify` makes each both ways and logs any that differ (none found). Counts in the `fast buffer slots` line. |
+| `WINMAC_METAL_SHADOW_IDLE=0` | Launcher: 1. Shadow typed views that no heap slot shows are left out of the refresh; `0` refreshes them all. |
+| `WINMAC_SYNC_PHASES=1` | Diagnostics: times the stages of a heap sync, in a `heap sync phases` line every 5 s. |
 | `WINMAC_SUBRENDER_WORKERS=<6 to 8>` | Gives the title that many recording threads for its render phases instead of its five (build 1.0.2.1 only; it turns the title's async compute off). Launcher: 8 on native Metal, 5 on a Mac with four performance cores or fewer. On a 24 GB M5 Pro, in two interleaved pairs: 25.9 against 24.3 fps mean in the world, 60 and 75 % of the 5 s windows at 25 fps or more against 31 %. |
 | `WINMAC_FRAME_WAITS=1` | Diagnostics: counts the title's `Sleep` and wait calls by the place in the title that made them (calls, milliseconds a second, the longest, the threads), in a line every 5 s. It shows which of the title's threads stands waiting for which: with five recording threads, the render thread waited 38 ms of a 58 ms frame for them. |
 | `WINMAC_METAL_HITCH_MS=<n>`, `WINMAC_METAL_HITCH_STACKS=<n>` | Diagnostics for stutter: a line for every frame longer than `n` ms with what stood in it (waits for the change tracking's lock, the bridge's submit, the GPU's time, uploads, pipelines made), and with the second every thread's stack while a frame is overdue, at most that many times. With the first set, a title that stops for good also gets every thread's stack written after 5 s without a frame and again 5 s later. `tools/macos/play-logged.sh <tag>` plays with the first at 100 and keeps the log in `bench-logs/`. |
