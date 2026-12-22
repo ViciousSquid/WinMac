@@ -289,11 +289,30 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
 /// menu's panel (the native Metal one does, `winmac_gpu::overlay`);
 /// where none is drawn the menu's key does nothing, and the file alone
 /// sets the options.
+/// mac: `WINMAC_SETTINGS_SEED=<key>=<value>,...`: values a settings file
+/// that does not exist yet is first written with, in place of `default`
+/// (the launchers give a Mac with four performance cores or fewer the
+/// lighter ones measured on a base M5). A file that exists is never
+/// changed by it, so what the menu saved stays.
+fn seeded(mut text: String, seed: Option<&str>) -> String {
+    for pair in seed.unwrap_or("").split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let line = pair.split_once('=').map(|(key, value)| (format!("{} = default", key.trim()), value.trim()));
+        match line {
+            Some((line, value)) if !value.is_empty() && text.lines().any(|l| l == line) => {
+                let with = format!("{}{value}", &line[..line.len() - "default".len()]);
+                text = text.lines().map(|l| if l == line { with.as_str() } else { l }).collect::<Vec<_>>().join("\n") + "\n";
+            }
+            _ => tracing::warn!("settings: WINMAC_SETTINGS_SEED: {pair} names no setting; skipped"),
+        }
+    }
+    text
+}
+
 pub fn load(path: PathBuf, drawn: bool) {
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let text = file::default_text();
+            let text = seeded(file::default_text(), std::env::var("WINMAC_SETTINGS_SEED").ok().as_deref());
             match save(&path, &text) {
                 Ok(()) => println!(
                     "settings       {} written with its defaults",
@@ -725,6 +744,17 @@ fn thread() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_new_settings_file_takes_the_seed_and_nothing_else() {
+        let text = super::file::default_text();
+        assert_eq!(super::seeded(text.clone(), None), text);
+        let seeded = super::seeded(text.clone(), Some("upscaler_mode=performance, lod_scale = 0.5,nothing=1"));
+        assert!(seeded.lines().any(|l| l == "upscaler_mode = performance"));
+        assert!(seeded.lines().any(|l| l == "lod_scale = 0.5"));
+        assert!(seeded.lines().any(|l| l == "grass_lod = default"));
+        assert_eq!(seeded.lines().count(), text.lines().count());
+    }
+
     use std::sync::atomic::{AtomicU8, Ordering};
 
     use super::{lod_hold, lod_say};

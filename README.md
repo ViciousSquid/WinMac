@@ -27,7 +27,7 @@
 - Apple Silicon Mac - This fork deliberately optimises for M5 Air with 24 GB
 - Rosetta 2 (`softwareupdate --install-rosetta`), the Xcode command line tools and [Homebrew](https://brew.sh).
 - About 15 GB of free disk space. The first `./setup.sh` run takes about an hour.
-- Apple's **Game Porting Toolkit 4.0 beta 3** (the `.dmg`, left unopened in `~/Downloads`).
+- Apple's **Game Porting Toolkit 4.0 beta 3** (the `.dmg`, left unopened in `~/Downloads`). With 4.0 beta 4 the shader converter stopped on two of the title's shaders on a base M5 (`Shaders 2 left` that never reaches 0). `setup.sh` takes the newest `.dmg` in Downloads unless `GPTK_DMG` names one, so keep only beta 3 there or name it.
 - An `x86_64-w64-mingw32` C compiler for the Windows side of the Metal bridge (`brew install mingw-w64`, or llvm-mingw).
 - Your own copy of the title, in its original folder layout.
 

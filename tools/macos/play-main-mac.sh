@@ -238,4 +238,9 @@ d WINEMSYNC 1
 # The layer's own worker pool at four threads on a Mac with four performance cores or fewer: one thread a core left
 # six of ten spinning idle beside the title's threads.
 [ "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 8)" -gt 4 ] || d RAYON_NUM_THREADS 4
+# On such a Mac a settings.ini that does not exist yet is first written with the lighter values measured on a fanless
+# base M5: the performance upscaler mode, grass and object detail at half distance, small objects culled from size 2.
+# A settings.ini that exists is left as it is, so what the F10 menu saved stays. Empty turns it off.
+[ "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 8)" -gt 4 ] ||
+  d WINMAC_SETTINGS_SEED "upscaler_mode=performance,grass_lod=0.5,lod_scale=0.5,small_cull_threshold=2"
 exec "$(dirname "$0")/winmac.sh" run --execute "$exe" "$@"
