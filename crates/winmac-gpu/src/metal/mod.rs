@@ -803,6 +803,10 @@ impl Metal {
             let (cache_hits, cache_misses) = crate::descriptor::metal::take_view_cache_counts();
             // The heap syncs' time a frame (the making of descriptor entries), as the D3D12 line has it.
             crate::descriptor::host::sync_fast::log(frames);
+            let skipped = crate::ambient_estimate::take_resolves_skipped();
+            if skipped != 0 {
+                tracing::info!("screen probe resolves left out (WINMAC_AMBIENT_RESOLVE_SKIP): {:.1} a frame", skipped as f64 / frames);
+            }
             let fast = crate::descriptor::metal::take_fast_buffers(frames);
             if !fast.is_empty() {
                 tracing::info!("fast buffer slots (WINMAC_METAL_FAST_BUFFERS):{fast}");

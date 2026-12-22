@@ -2259,6 +2259,14 @@ fn dispatch_with(this: This, asked: [u32; 3], flags: u32) {
         };
         r.flush_pending_clears("dispatch_with");
         r.end_pass();
+        // The screen probes' resolve with the estimate replacing its light
+        // image (`WINMAC_AMBIENT_RESOLVE_SKIP`): only the estimate's pass.
+        if crate::pipeline::ambient_role(r.pipeline as This) & crate::ambient::RESOLVES != 0
+            && crate::ambient_estimate::skips_resolve()
+        {
+            r.ambient(p);
+            return;
+        }
         r.thread_counts = threads;
         r.pending_twin_uses.clear();
         let heaps = r.heap_handles();
@@ -2845,6 +2853,13 @@ impl Recording {
             };
             self.flush_pending_clears("indirect");
             self.end_pass();
+            // As `dispatch_with`: `WINMAC_AMBIENT_RESOLVE_SKIP`.
+            if crate::pipeline::ambient_role(self.pipeline as This) & crate::ambient::RESOLVES != 0
+                && crate::ambient_estimate::skips_resolve()
+            {
+                self.ambient(p);
+                return true;
+            }
             // Group counts come from the records: user data reads 0, every lane.
             self.thread_counts = [0; 3];
             self.pending_twin_uses.clear();

@@ -105,6 +105,38 @@ pub(crate) fn on() -> bool {
     share().is_some()
 }
 
+/// mac: `WINMAC_AMBIENT_RESOLVE_SKIP=1` (off unless set): the title's
+/// dispatch of the program that resolves the screen probes
+/// (`CS_ScreenProbes_TemporalResolve_*`) is left out and only the estimate's
+/// pass after it runs. Only while the estimate replaces the resolve's light
+/// image (`WINMAC_AMBIENT_LEFT` 0, as unset): then nothing of what the
+/// resolve writes there is read. Anything else the resolve writes is not
+/// made either. Counted for the frame line ([`take_resolves_skipped`]).
+pub(crate) fn skips_resolve() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        let asked = crate::switch::on("WINMAC_AMBIENT_RESOLVE_SKIP");
+        let on = asked && on() && left() == 0.0;
+        if on {
+            tracing::info!("WINMAC_AMBIENT_RESOLVE_SKIP=1: the screen probes' resolve is not dispatched; the estimate's pass runs in its place");
+        } else if asked {
+            tracing::warn!("WINMAC_AMBIENT_RESOLVE_SKIP=1 does nothing: it needs WINMAC_AMBIENT=estimate with WINMAC_AMBIENT_LEFT at 0");
+        }
+        on
+    });
+    if on {
+        RESOLVES_SKIPPED.fetch_add(1, Ordering::Relaxed);
+    }
+    on
+}
+
+static RESOLVES_SKIPPED: AtomicU64 = AtomicU64::new(0);
+
+/// Resolve dispatches left out since the last call.
+pub(crate) fn take_resolves_skipped() -> u64 {
+    RESOLVES_SKIPPED.swap(0, Ordering::Relaxed)
+}
+
 /// The roles the estimate follows programs in beside the constant
 /// stand-in's (bits; 0 while it is off).
 pub(crate) fn roles() -> u8 {
