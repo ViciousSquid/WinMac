@@ -24,10 +24,10 @@
 
 ## Requirements
 
-- Apple Silicon Mac (M1 or newer), macOS 15 or newer. Measured mostly on a Mac mini M5 Pro with 24 GB.
+- Apple Silicon Mac - This fork deliberately optimises for M5 Air with 24 GB
 - Rosetta 2 (`softwareupdate --install-rosetta`), the Xcode command line tools and [Homebrew](https://brew.sh).
 - About 15 GB of free disk space. The first `./setup.sh` run takes about an hour.
-- Apple's **Game Porting Toolkit 4.0 beta 3 or newer** (the `.dmg`, left unopened in `~/Downloads`).
+- Apple's **Game Porting Toolkit 4.0 beta 3** (the `.dmg`, left unopened in `~/Downloads`).
 - An `x86_64-w64-mingw32` C compiler for the Windows side of the Metal bridge (`brew install mingw-w64`, or llvm-mingw).
 - Your own copy of the title, in its original folder layout.
 
@@ -48,6 +48,8 @@
    WINMAC_GAME_EXE="/path/to/<title executable>.exe" tools/macos/play-logged.sh mysession
    ```
 5. **Let the shaders compile, then start again.** The first start translates every shader: 10 minutes or more at 1 to 15 fps, and until they are done some things (water, effects, some objects) may be missing. The frame-rate counter shows `Shaders N left · M done` with an ETA. When it reaches 0, quit and start again: later starts use the cache and run at full speed.
+
+ONCE ALL SHADERS HAVE COMPILED, QUIT AND RESTART THE GAME
 
 Using an AI agent? Point it at [AGENTS.md](AGENTS.md): it has the setup, the run command, the defaults and what to tell you about the first run.
 
